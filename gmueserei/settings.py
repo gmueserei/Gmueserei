@@ -20,8 +20,8 @@ SECRET_KEY = os.environ.get('JUNTAGRICO_SECRET_KEY')
 DEBUG = os.environ.get("JUNTAGRICO_DEBUG", "False") == "True"
 # DEBUG = True
 
-if not DEBUG:
-    ALLOWED_HOSTS = ['mini.gmueserei.ch']
+if allowed_hosts := os.environ.get('JUNTAGRICO_DOMAINS', False):
+    ALLOWED_HOSTS = allowed_hosts.split(',')
 
 
 ADMINS = (
@@ -122,6 +122,8 @@ EMAIL_PORT = int(os.environ.get('JUNTAGRICO_EMAIL_PORT', '465' ))
 EMAIL_USE_TLS = os.environ.get('JUNTAGRICO_EMAIL_TLS', 'False') =='True'
 EMAIL_USE_SSL = os.environ.get('JUNTAGRICO_EMAIL_SSL', 'False') =='True'
 EMAIL_BACKEND = 'juntagrico.backends.email.EmailBackend'
+if os.environ.get('JUNTAGRICO_STAGING') == '1':
+    EMAIL_BACKEND = 'django.core.mail.backends.dummy.EmailBackend'
 
 WHITELIST_EMAILS = []
 
@@ -179,6 +181,8 @@ ORGANISATION_WEBSITE = {
 BUSINESS_REGULATIONS = ""
 BYLAWS = "https://www.gmueserei.ch/index.php?page=dokumente"
 STYLES = {'static': ['gm/css/personal.css','gm/css/gmueserei.css']}
+if os.environ.get('JUNTAGRICO_STAGING') == '1':
+    STYLES['static'].append('gm/css/staging.css')
 FAVICON = {'static': ['img/favicon.ico']}
 FAQ_DOC = ""
 EXTRA_SUB_INFO = ""
