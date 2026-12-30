@@ -4,27 +4,51 @@ Django settings for gmueserei project.
 """
 
 import os
+from pathlib import Path
 
-# Build paths inside the project like this: os.path.join(BASE_DIR, ...)
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from juntagrico import defaults
+
+# Build paths inside the project.
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 USE_TZ = True
 TIME_ZONE = 'Europe/Zurich'
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = '8cd-j&jo=-#ecd1jjulp_s*7y$n4tad(0d_g)l=6@n^r8fg3rn'
-# SECRET_KEY = os.environ.get('GMUESEREI_SECRET_KEY')
+SECRET_KEY = os.environ.get('JUNTAGRICO_SECRET_KEY')
 
 DEBUG = os.environ.get("JUNTAGRICO_DEBUG", "False") == "True"
 # DEBUG = True
 
-ALLOWED_HOSTS = ['mini.gmueserei.ch', 'localhost',]
+if allowed_hosts := os.environ.get('JUNTAGRICO_DOMAINS', False):
+    ALLOWED_HOSTS = allowed_hosts.split(',')
 
 
 ADMINS = (
     ('Admin', os.environ.get('JUNTAGRICO_ADMIN_EMAIL')),
 )
 MANAGERS = ADMINS
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {'format': '[%(asctime)s] %(levelname)s %(message)s'}
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+        },
+    },
+    'loggers': {
+        '': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+        },
+    },
+}
+
 
 # Application definition
 
@@ -35,16 +59,17 @@ INSTALLED_APPS = [
     'django.contrib.sites',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.admin',
+    'juntagrico.apps.JuntagricoAdminConfig',
     'gmueserei',
     'juntagrico',
-    'fontawesomefree',  # benötigt ab 1.6
-    'import_export',  # benötigt ab 1.6
+    'import_export',
     'impersonate',
     'crispy_forms',
+    'crispy_bootstrap4',
     'adminsortable2',
-    'polymorphic'
-    # 'juntagrico_billing',
+    'django_select2',
+    'polymorphic',
+    'djrichtextfield',
 ]
 
 ROOT_URLCONF = 'gmueserei.urls'
@@ -56,13 +81,14 @@ DATABASES = {
         'USER': os.environ.get('JUNTAGRICO_DATABASE_USER'), #''junatagrico', # The following settings are not used with sqlite3:
         'PASSWORD': os.environ.get('JUNTAGRICO_DATABASE_PASSWORD'), #''junatagrico',
         'HOST': os.environ.get('JUNTAGRICO_DATABASE_HOST'), #'localhost', # Empty for localhost through domain sockets or '127.0.0.1' for localhost through TCP.
-        'PORT': os.environ.get('JUNTAGRICO_DATABASE_PORT', False), #''', # Set to empty string for default.
+        'PORT': os.environ.get('JUNTAGRICO_DATABASE_PORT', ''),
     }
 }
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
                 'django.contrib.auth.context_processors.auth',
@@ -75,11 +101,6 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'juntagrico.context_processors.vocabulary',
             ],
-            'loaders': [
-                'django.template.loaders.filesystem.Loader',
-                'django.template.loaders.app_directories.Loader',
-            ],
-            'debug' : True
         },
     },
 ]
@@ -95,11 +116,7 @@ SITE_ID = 1
 # to load the internationalization machinery.
 USE_I18N = True
 
-# If you set this to False, Django will not format dates, numbers and
-# calendars according to the current locale.
-USE_L10N = True
-
-DATE_INPUT_FORMATS =['%d.%m.%Y',]
+DATE_INPUT_FORMATS = ['%d.%m.%Y']
 
 AUTHENTICATION_BACKENDS = (
     'juntagrico.util.auth.AuthenticateWithEmail',
@@ -108,14 +125,15 @@ AUTHENTICATION_BACKENDS = (
 
 
 MIDDLEWARE = [
-    'django.middleware.common.CommonMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'django.contrib.sites.middleware.CurrentSiteMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'impersonate.middleware.ImpersonateMiddleware',
-    'django.contrib.sites.middleware.CurrentSiteMiddleware'
 ]
 
 EMAIL_HOST = os.environ.get('JUNTAGRICO_EMAIL_HOST')
@@ -124,15 +142,16 @@ EMAIL_HOST_PASSWORD = os.environ.get('JUNTAGRICO_EMAIL_PASSWORD')
 EMAIL_PORT = int(os.environ.get('JUNTAGRICO_EMAIL_PORT', '465' ))
 EMAIL_USE_TLS = os.environ.get('JUNTAGRICO_EMAIL_TLS', 'False') =='True'
 EMAIL_USE_SSL = os.environ.get('JUNTAGRICO_EMAIL_SSL', 'False') =='True'
-
-SESSION_SERIALIZER = 'django.contrib.sessions.serializers.PickleSerializer'
+EMAIL_BACKEND = 'juntagrico.backends.email.EmailBackend'
+if os.environ.get('JUNTAGRICO_STAGING') == '1':
+    EMAIL_BACKEND = 'django.core.mail.backends.dummy.EmailBackend'
 
 WHITELIST_EMAILS = []
 
 def whitelist_email_from_env(var_env_name):
     email = os.environ.get(var_env_name)
     if email:
-        WHITELIST_EMAILS.append(email.replace('@gmail.com', '(\+\S+)?@gmail.com'))
+        WHITELIST_EMAILS.append(email.replace('@gmail.com', r'(\+\S+)?@gmail.com'))
 
 
 if DEBUG is True:
@@ -142,25 +161,23 @@ if DEBUG is True:
             
 
 
-STATIC_ROOT = os.path.join(BASE_DIR, 'static')
+STATIC_ROOT = BASE_DIR / 'static'
 STATIC_URL = '/static/'
 
 IMPERSONATE = {
     'REDIRECT_URL': '/my/profile',
 }
 
-###LOGIN_REDIRECT_URL = "/my/home" #gültig vor Version 1.6
 LOGIN_REDIRECT_URL = "/"
 
-IMPORT_EXPORT_EXPORT_PERMISSION_CODE = 'view' #neu in 1.6
+IMPORT_EXPORT_EXPORT_PERMISSION_CODE = 'view'
 
-# Default Django Storage API behavior - don't overwrite files with same name
-MEDIA_ROOT = 'media'
-
-MEMBER_STRING = "Genossenschafter:in"
-MEMBERS_STRING = "Genossenschafter:innen"
-ASSIGNMENT_STRING = "Arbeitseinsatz"
-ASSIGNMENTS_STRING = "Arbeitseinsätze"
+VOCABULARY = {
+    'member': "Genossenschafter:in",
+    'member_pl': "Genossenschafter:innen",
+    'assignment': "Arbeitseinsatz",
+    'assignment_pl': "Arbeitseinsätze",
+}
 ORGANISATION_NAME = "Gmüeserei"
 ORGANISATION_LONG_NAME = "Genossenschaft GMÜESEREI SISSACH"
 ORGANISATION_ADDRESS = {"name":"Genossenschaft GMÜESEREI SISSACH", 
@@ -175,11 +192,9 @@ ORGANISATION_BANK_CONNECTION = {"PC" : " ",
             "BIC" : "ABSOCH22",
             "NAME" : "Alternative Bank Schweiz",
             "ESR" : "ESR Number"}
-###INFO_EMAIL = "mini@gmueserei.ch" #gültig vor Version 1.6
 CONTACTS = {
     "general": "mini@gmueserei.ch"
 }
-###SERVER_URL = "gmueserei.ch" #gültig vor Version 1.6
 ORGANISATION_WEBSITE = {
     'name': "www.gmueserei.ch",
     'url': "https://www.gmueserei.ch"
@@ -187,13 +202,13 @@ ORGANISATION_WEBSITE = {
 BUSINESS_REGULATIONS = ""
 BYLAWS = "https://www.gmueserei.ch/index.php?page=dokumente"
 STYLES = {'static': ['gm/css/personal.css','gm/css/gmueserei.css']}
+if os.environ.get('JUNTAGRICO_STAGING') == '1':
+    STYLES['static'].append('gm/css/staging.css')
 FAVICON = {'static': ['img/favicon.ico']}
 FAQ_DOC = ""
 EXTRA_SUB_INFO = ""
 ACTIVITY_AREA_INFO = ""
 SHARE_PRICE = "250"
-PROMOTED_JOB_TYPES = []
-PROMOTED_JOBS_AMOUNT = 2
 DEPOT_LIST_GENERATION_DAYS = [6]	
 BILLING = False
 BUSINESS_YEAR_START = {"day":1, "month":1}
@@ -208,21 +223,11 @@ IMAGES = {'status_100': '/static/juntagrico/img/status_100.png',
             'single_core': '/static/juntagrico/img/single_core.png',
             'core': '/static/juntagrico/img/core.png'
 }
-EMAILS = {
-    'b_share': 'mails/bill_share.txt',
-    'b_sub': 'mails/bill_sub.txt',
-    'b_esub': 'mails/bill_extrasub.txt'
-}
-DEFAULT_MAILER = 'juntagrico.util.mailer.default.Mailer'
-BATCH_MAILER = {
-    'batch_size': 30,
-    'wait_time': 65
-}
-
 GOOGLE_API_KEY = os.environ.get("GOOGLE_API_KEY")
 BASE_FEE='50'
 
 CRISPY_TEMPLATE_PACK = 'bootstrap4'
+DJRICHTEXTFIELD_CONFIG = defaults.richtextfield_config(LANGUAGE_CODE)
 
 STORAGES = {
     "default": {
